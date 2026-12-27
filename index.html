@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Esami" />
+  <meta name="theme-color" content="#263b5e" />
+  <title>Esami — Piano universitario</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8.5 7.5h7M8.5 10.5h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="app-name">Piano Esami</h1>
+          <p class="app-sub" id="headerSub">Organizza il tuo percorso</p>
+        </div>
+        <div class="header-badge" id="headerBadge"></div>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- ============ AGGIUNGI ESAME (inizio pagina) ============ -->
+      <section class="hero-add">
+        <button type="button" class="btn-add-hero" id="btnAddExam">
+          <span class="add-plus" aria-hidden="true">+</span>
+          <span class="add-copy">
+            <strong>Aggiungi un esame</strong>
+            <small>Nome, anno, CFU, appelli, note e colore</small>
+          </span>
+          <svg class="add-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </section>
+
+      <!-- ============ VISTA ESAMI / CALENDARIO (swipe) ============ -->
+      <div class="pane-stage" id="paneStage">
+        <div class="pane-tabs-row">
+          <div class="segmented" id="paneTabs" role="tablist" aria-label="Vista">
+            <button type="button" class="seg-btn active" data-pane="exams" role="tab" aria-selected="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              Esami
+            </button>
+            <button type="button" class="seg-btn" data-pane="calendar" role="tab" aria-selected="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.9"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+              Calendario
+            </button>
+          </div>
+          <button type="button" class="icon-btn hidden" id="btnCalOptions" title="Opzioni calendario" aria-label="Opzioni calendario">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="2.2" fill="var(--paper)" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="2.2" fill="var(--paper)" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="var(--paper)" stroke="currentColor" stroke-width="2"/></svg>
+          </button>
+        </div>
+        <p class="swipe-hint" id="swipeHint">Scorri verso sinistra per il calendario <span aria-hidden="true">→</span></p>
+
+        <!-- ESAMI -->
+        <section class="pane active" id="pane-exams" role="tabpanel">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Piano di studio</p>
+              <h2>Tutti gli esami</h2>
+            </div>
+            <span class="count-badge" id="examCount">0</span>
+          </div>
+          <p class="order-hint" id="orderHint">Trascina la maniglia <span aria-hidden="true">⋮⋮</span> per riordinare gli esami dentro il proprio anno.</p>
+          <div id="examGroups"></div>
+        </section>
+
+        <!-- CALENDARIO -->
+        <section class="pane" id="pane-calendar" role="tabpanel">
+          <div class="card cal-toolbar">
+            <div class="cal-nav">
+              <button type="button" class="icon-btn subtle" id="btnCalPrev" aria-label="Mese precedente">‹</button>
+              <h2 id="calMonthLabel">—</h2>
+              <button type="button" class="icon-btn subtle" id="btnCalNext" aria-label="Mese successivo">›</button>
+              <button type="button" class="btn-ghost small" id="btnCalToday">Oggi</button>
+            </div>
+            <p class="cal-sub" id="calSub"></p>
+          </div>
+          <div class="card cal-card">
+            <div class="cal-weekdays"><span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span></div>
+            <div class="cal-grid" id="calGrid"></div>
+          </div>
+          <p class="cal-tip">Tocca un giorno per vedere gli appelli in dettaglio.</p>
+          <div class="cal-legend" id="calLegend"></div>
+        </section>
+      </div>
+
+      <!-- ============ MEDIA PONDERATA ============ -->
+      <section class="block" id="avgSection">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Valutazione</p>
+            <h2>Media ponderata di laurea</h2>
+          </div>
+          <span class="formula-tag" title="Somma dei voti moltiplicati per i rispettivi CFU, divisa per i CFU consegnati">Σ(voto × CFU) / Σ CFU</span>
+        </div>
+        <div class="card avg-card" id="avgCard"></div>
+      </section>
+
+      <!-- ============ SIMULATORE ============ -->
+      <section class="block" id="simSection">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Proiezione</p>
+            <h2>Simula la media</h2>
+          </div>
+        </div>
+        <div class="card sim-card">
+          <p class="card-sub">Inserisci uno o più voti fittizi con i relativi CFU per vedere come cambierebbe la tua media ponderata.</p>
+          <div class="sim-head">
+            <span>Voto</span><span>CFU</span><span>Materia <em>(fac.)</em></span><span></span>
+          </div>
+          <div id="simRows"></div>
+          <div class="sim-actions">
+            <button type="button" class="btn-ghost small" id="btnSimAdd">+ Aggiungi riga</button>
+            <button type="button" class="btn-ghost small" id="btnSimFromDesired">Usa voti desiderati</button>
+            <button type="button" class="btn-ghost small danger-text" id="btnSimReset">Azzera</button>
+          </div>
+          <div id="simResult"></div>
+        </div>
+      </section>
+
+      <!-- ============ TO-DO / NOTE ============ -->
+      <section class="block" id="todoSection">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Organizzazione</p>
+            <h2>Cose da fare</h2>
+          </div>
+          <span class="count-badge" id="todoCount">0</span>
+        </div>
+        <div class="card">
+          <form id="todoForm" class="inline-form">
+            <div class="todo-input-row">
+              <input type="text" id="todoText" placeholder="Es. Ripassare capitoli 4–6, prenotare appello..." required maxlength="240" />
+              <button type="submit" class="btn-primary compact-btn">Aggiungi</button>
+            </div>
+            <div class="todo-meta-row">
+              <div class="priority-pick" id="todoPriorityPick" role="radiogroup" aria-label="Priorità">
+                <button type="button" class="prio-btn selected" data-prio="green" role="radio" aria-checked="true"><i class="prio-dot green"></i> Bassa</button>
+                <button type="button" class="prio-btn" data-prio="yellow" role="radio" aria-checked="false"><i class="prio-dot yellow"></i> Media</button>
+                <button type="button" class="prio-btn" data-prio="red" role="radio" aria-checked="false"><i class="prio-dot red"></i> Alta</button>
+              </div>
+              <input type="text" id="todoNote" class="todo-note-input" placeholder="Nota opzionale" maxlength="300" />
+            </div>
+          </form>
+        </div>
+        <div class="filter-row" id="todoFilters">
+          <button type="button" class="chip active" data-filter="all">Tutte</button>
+          <button type="button" class="chip" data-filter="open">Da fare</button>
+          <button type="button" class="chip" data-filter="done">Completate</button>
+        </div>
+        <div id="todoList"></div>
+      </section>
+
+      <!-- ============ LINK E INFORMAZIONI ============ -->
+      <section class="block" id="linksSection">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Risorse</p>
+            <h2>Link e informazioni</h2>
+          </div>
+          <span class="count-badge" id="linkCount">0</span>
+        </div>
+        <div class="card">
+          <form id="linkForm" class="inline-form">
+            <input type="text" id="linkTitle" placeholder="Titolo (es. Portale studenti, Prof. Rossi)" required maxlength="120" />
+            <input type="url" id="linkUrl" placeholder="Link https://... (facoltativo)" maxlength="600" />
+            <textarea id="linkInfo" rows="2" placeholder="Informazioni, appunti, contatti, orari di ricevimento..." maxlength="1000"></textarea>
+            <button type="submit" class="btn-primary compact-btn">Salva risorsa</button>
+          </form>
+        </div>
+        <div id="linkList"></div>
+      </section>
+
+      <!-- ============ BACKUP ============ -->
+      <footer class="footer card">
+        <div>
+          <strong>Backup dei dati</strong>
+          <p>I dati sono salvati solo su questo dispositivo. Esporta un file JSON per conservarli o importarlo su un altro browser.</p>
+        </div>
+        <div class="footer-actions">
+          <button type="button" class="btn-ghost small" id="btnExport">Esporta JSON</button>
+          <button type="button" class="btn-ghost small" id="btnImport">Importa JSON</button>
+          <input type="file" id="importFile" accept="application/json,.json" class="hidden" />
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ============ EDITOR ESAME ============ -->
+  <div class="overlay hidden" id="examOverlay">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="examSheetTitle">
+      <div class="sheet-head">
+        <h2 id="examSheetTitle">Nuovo esame</h2>
+        <button type="button" class="icon-btn" id="btnCloseExam" aria-label="Chiudi">✕</button>
+      </div>
+      <form id="examForm" class="sheet-body">
+        <label class="field" for="fName"><span>Nome esame *</span><input type="text" id="fName" required maxlength="140" placeholder="Es. Analisi Matematica I" /></label>
+
+        <div class="field-grid two">
+          <label class="field" for="fYear">
+            <span>Anno di appartenenza</span>
+            <select id="fYear">
+              <option value="1">1° anno</option>
+              <option value="2">2° anno</option>
+              <option value="3">3° anno</option>
+              <option value="4">4° anno</option>
+              <option value="5">5° anno</option>
+              <option value="6">6° anno</option>
+              <option value="custom">Altro…</option>
+            </select>
+          </label>
+          <label class="field hidden" for="fYearCustom"><span>Indica l'anno</span><input type="text" id="fYearCustom" maxlength="60" placeholder="Es. Magistrale 1° anno" /></label>
+          <label class="field" for="fCfu"><span>Crediti formativi (CFU) *</span><input type="number" id="fCfu" min="0.5" max="36" step="0.5" required placeholder="Es. 9" inputmode="decimal" /></label>
+        </div>
+
+        <label class="field" for="fUniversity"><span>Università</span><input type="text" id="fUniversity" maxlength="140" placeholder="Es. Università di Bologna" list="uniList" /><datalist id="uniList"></datalist></label>
+
+        <div class="field-grid two">
+          <label class="field" for="fDesired"><span>Voto desiderato</span><input type="number" id="fDesired" min="0" max="110" step="0.5" placeholder="18–30 oppure /110" inputmode="decimal" /></label>
+          <label class="field" for="fGrade"><span>Voto ottenuto <em>(facoltativo)</em></span><input type="number" id="fGrade" min="0" max="110" step="0.5" placeholder="Se inserito, esame concluso" inputmode="decimal" /></label>
+        </div>
+        <label class="check-row hidden" id="lodeRow"><input type="checkbox" id="fLode" /><span>30 e lode <small>(ai fini della media vale 30)</small></span></label>
+        <p class="field-help">Voti da 18 a 30 sono considerati /30; valori oltre 30 sono convertiti da /110. Inserendo il voto ottenuto l'esame diventa grigio e non compare più nel calendario.</p>
+
+        <div class="field">
+          <div class="label-row"><span>Date degli appelli</span><button type="button" class="btn-ghost small" id="btnAddDate">+ Aggiungi appello</button></div>
+          <div id="fDates" class="date-rows"></div>
+        </div>
+
+        <label class="field" for="fNotes"><span>Note</span><textarea id="fNotes" rows="3" placeholder="Programma, libro, docente, cose da ripassare..."></textarea></label>
+
+        <div class="field">
+          <span>Colore dell'esame</span>
+          <div class="color-swatches" id="fColors"></div>
+          <label class="custom-color-row"><input type="color" id="fCustomColor" value="#3b82f6" /><span>Oppure scegli un colore personalizzato</span></label>
+        </div>
+
+        <div class="sheet-actions">
+          <button type="button" class="btn-danger-ghost hidden" id="btnDeleteExam">Elimina</button>
+          <div class="sheet-actions-right">
+            <button type="button" class="btn-ghost" id="btnCancelExam">Annulla</button>
+            <button type="submit" class="btn-primary">Salva esame</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ OPZIONI CALENDARIO ============ -->
+  <div class="overlay hidden" id="optOverlay">
+    <div class="sheet small-sheet" role="dialog" aria-modal="true" aria-labelledby="optTitle">
+      <div class="sheet-head">
+        <h2 id="optTitle">Opzioni calendario</h2>
+        <button type="button" class="icon-btn" id="btnCloseOpt" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field">
+          <div class="label-row"><span>Esami mostrati</span><button type="button" class="btn-ghost small" id="btnCalShowAll">Mostra tutti</button></div>
+          <p class="field-help">Gli esami con voto ottenuto sono sempre esclusi dal calendario.</p>
+          <div id="optExamList" class="opt-exam-list"></div>
+        </div>
+
+        <div class="field">
+          <span>Come mostrare gli appelli</span>
+          <div class="radio-stack" id="optLabelMode">
+            <label><input type="radio" name="labelMode" value="both" /><span>Nome materia + colore</span></label>
+            <label><input type="radio" name="labelMode" value="color" /><span>Solo colore</span></label>
+            <label><input type="radio" name="labelMode" value="name" /><span>Solo nome</span></label>
+          </div>
+        </div>
+
+        <div class="field">
+          <span>Altre opzioni</span>
+          <label class="switch-row"><span>Mostra appelli già trascorsi</span><input type="checkbox" id="optPast" /></label>
+          <label class="switch-row"><span>Mostra etichetta dell'appello (es. «Estivo»)</span><input type="checkbox" id="optShowLabels" /></label>
+          <label class="switch-row"><span>Mostra legenda dei colori</span><input type="checkbox" id="optLegend" /></label>
+          <label class="switch-row"><span>Vista compatta (pallini invece di barre)</span><input type="checkbox" id="optCompact" /></label>
+          <label class="switch-row"><span>Evidenzia il giorno di oggi</span><input type="checkbox" id="optToday" /></label>
+        </div>
+        <div class="sheet-actions"><button type="button" class="btn-primary full" id="btnDoneOpt">Fatto</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ DETTAGLIO GIORNO ============ -->
+  <div class="overlay hidden" id="dayOverlay">
+    <div class="sheet small-sheet" role="dialog" aria-modal="true" aria-labelledby="dayTitle">
+      <div class="sheet-head">
+        <h2 id="dayTitle">Appelli del giorno</h2>
+        <button type="button" class="icon-btn" id="btnCloseDay" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="sheet-body" id="dayContent"></div>
+    </div>
+  </div>
+
+  <!-- ============ CONFERMA ============ -->
+  <div class="overlay hidden" id="confirmOverlay">
+    <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirmText">
+      <p id="confirmText"></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn-ghost" id="btnConfirmNo">Annulla</button>
+        <button type="button" class="btn-danger" id="btnConfirmYes">Elimina</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" aria-live="polite"></div>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.warn('Service worker non registrato:', err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>

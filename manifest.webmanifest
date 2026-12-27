@@ -1,0 +1,25 @@
+{
+  "name": "Piano Esami — Organizzazione universitaria",
+  "short_name": "Esami",
+  "description": "Gestisci esami universitari, appelli, calendario, media ponderata, simulazioni e attività da fare.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef1f7",
+  "theme_color": "#263b5e",
+  "lang": "it",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
