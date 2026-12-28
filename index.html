@@ -89,12 +89,26 @@
               <button type="button" class="btn-ghost small" id="btnCalToday">Oggi</button>
             </div>
             <p class="cal-sub" id="calSub"></p>
+            <div class="cal-actions">
+              <button type="button" class="btn-primary compact-btn" id="btnAddCalEvent">+ Aggiungi evento</button>
+              <button type="button" class="btn-ghost small" id="btnCalExport">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.9"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+                Calendario Apple
+              </button>
+            </div>
           </div>
           <div class="card cal-card">
             <div class="cal-weekdays"><span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span></div>
             <div class="cal-grid" id="calGrid"></div>
           </div>
-          <p class="cal-tip">Tocca un giorno per vedere gli appelli in dettaglio.</p>
+          <div class="card month-list-card">
+            <div class="month-list-head">
+              <h3>Appelli e eventi del mese</h3>
+              <span class="count-badge" id="monthListCount">0</span>
+            </div>
+            <div id="monthList"></div>
+          </div>
+          <p class="cal-tip">Tocca un giorno o una riga per vedere i dettagli · l'icona <svg width="13" height="13" style="display:inline-block;vertical-align:-2px" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> aggiunge la data al Calendario Apple.</p>
           <div class="cal-legend" id="calLegend"></div>
         </section>
       </div>
@@ -287,7 +301,8 @@
 
         <div class="field">
           <span>Altre opzioni</span>
-          <label class="switch-row"><span>Mostra appelli già trascorsi</span><input type="checkbox" id="optPast" /></label>
+          <label class="switch-row"><span>Mostra gli eventi personali nel calendario</span><input type="checkbox" id="optShowEvents" /></label>
+          <label class="switch-row"><span>Mostra date già trascorse</span><input type="checkbox" id="optPast" /></label>
           <label class="switch-row"><span>Mostra etichetta dell'appello (es. «Estivo»)</span><input type="checkbox" id="optShowLabels" /></label>
           <label class="switch-row"><span>Mostra legenda dei colori</span><input type="checkbox" id="optLegend" /></label>
           <label class="switch-row"><span>Vista compatta (pallini invece di barre)</span><input type="checkbox" id="optCompact" /></label>
@@ -306,6 +321,69 @@
         <button type="button" class="icon-btn" id="btnCloseDay" aria-label="Chiudi">✕</button>
       </div>
       <div class="sheet-body" id="dayContent"></div>
+    </div>
+  </div>
+
+  <!-- ============ EDITOR EVENTO PERSONALE ============ -->
+  <div class="overlay hidden" id="eventOverlay">
+    <div class="sheet small-sheet" role="dialog" aria-modal="true" aria-labelledby="eventSheetTitle">
+      <div class="sheet-head">
+        <h2 id="eventSheetTitle">Nuovo evento</h2>
+        <button type="button" class="icon-btn" id="btnCloseEvent" aria-label="Chiudi">✕</button>
+      </div>
+      <form id="eventForm" class="sheet-body">
+        <label class="field" for="evTitle"><span>Titolo evento *</span><input type="text" id="evTitle" required maxlength="140" placeholder="Es. Giornata di studio, Prenotazione visita, Seminario..." /></label>
+        <div class="field-grid two">
+          <label class="field" for="evDate"><span>Data *</span><input type="date" id="evDate" required /></label>
+          <label class="field" for="evTime"><span>Ora <em>(facoltativa)</em></span><input type="time" id="evTime" /></label>
+        </div>
+        <div class="field">
+          <span>Colore</span>
+          <div class="color-swatches" id="evColors"></div>
+          <label class="custom-color-row"><input type="color" id="evCustomColor" value="#f59e0b" /><span>Colore personalizzato</span></label>
+        </div>
+        <label class="field" for="evNotes"><span>Note</span><textarea id="evNotes" rows="2" placeholder="Dettagli, luogo, cose da portare..."></textarea></label>
+        <div class="sheet-actions">
+          <button type="button" class="btn-danger-ghost hidden" id="btnDeleteEvent">Elimina</button>
+          <div class="sheet-actions-right">
+            <button type="button" class="btn-ghost" id="btnCancelEvent">Annulla</button>
+            <button type="submit" class="btn-primary">Salva evento</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ ESPORTA AL CALENDARIO APPLE ============ -->
+  <div class="overlay hidden" id="icsOverlay">
+    <div class="sheet small-sheet" role="dialog" aria-modal="true" aria-labelledby="icsTitle">
+      <div class="sheet-head">
+        <h2 id="icsTitle">Aggiungi al Calendario Apple</h2>
+        <button type="button" class="icon-btn" id="btnCloseIcs" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field">
+          <span>Quali date esportare</span>
+          <div class="radio-stack" id="icsScope">
+            <label><input type="radio" name="icsScope" value="month" /><span id="icsScopeMonth">Appelli e eventi del mese visualizzato</span></label>
+            <label><input type="radio" name="icsScope" value="upcoming" /><span>Tutte le prossime date (da oggi in poi)</span></label>
+            <label><input type="radio" name="icsScope" value="all" /><span>Tutte le date salvate nel calendario</span></label>
+          </div>
+        </div>
+        <div class="field">
+          <label class="switch-row"><span>Includi gli appelli degli esami</span><input type="checkbox" id="icsIncludeExams" checked /></label>
+          <label class="switch-row"><span>Includi gli eventi personali</span><input type="checkbox" id="icsIncludeCustom" checked /></label>
+          <label class="switch-row"><span>Promemoria il giorno prima</span><input type="checkbox" id="icsReminder" checked /></label>
+        </div>
+        <p class="field-help" id="icsCount"></p>
+        <p class="field-help">Su iPhone usa «Apri in Calendario Apple»: si apre direttamente la schermata di importazione di iOS. Se il file viene scaricato nell'app File, toccalo per aprirlo nel Calendario.</p>
+        <div class="sheet-actions">
+          <button type="button" class="btn-ghost" id="btnIcsDownload">Scarica .ics</button>
+          <div class="sheet-actions-right">
+            <button type="button" class="btn-primary" id="btnIcsOpen">Apri in Calendario Apple</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

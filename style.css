@@ -610,6 +610,60 @@ em { font-style: normal; color: var(--ink-soft); font-weight: 400; }
   padding: 4px 10px 4px 6px;
 }
 .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+.cal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 11px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line-light);
+}
+.month-list-card { margin-top: 12px; padding: 13px 13px 10px; }
+.month-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.month-list-head h3 { font-family: 'Outfit', sans-serif; font-size: 15px; font-weight: 700; }
+.month-list { display: flex; flex-direction: column; gap: 7px; }
+.month-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--item-color, var(--accent));
+  border-radius: 11px;
+  background: var(--paper-2);
+}
+.month-item.past { opacity: .68; }
+.ml-click { flex: 1; min-width: 0; text-align: left; display: flex; align-items: center; gap: 10px; }
+.ml-date {
+  width: 44px;
+  flex: none;
+  text-align: center;
+  padding: 4px 2px;
+  border-radius: 9px;
+  background: var(--paper);
+  background: color-mix(in srgb, var(--item-color, var(--accent)) 12%, white);
+  color: var(--ink);
+}
+.ml-date strong { display: block; font-family: 'Outfit', sans-serif; font-size: 17px; line-height: 1.1; color: var(--item-color, var(--accent)); }
+.ml-date small { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--ink-soft); margin-top: 1px; }
+.ml-info { flex: 1; min-width: 0; }
+.ml-title { display: block; font-size: 13.5px; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-meta { display: block; font-size: 11.5px; color: var(--ink-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-actions { display: flex; gap: 4px; flex: none; }
+.mini-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.mini-icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+.day-item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
 
 /* ============ MEDIA ============ */
 .avg-card { padding: 16px; }

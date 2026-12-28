@@ -93,6 +93,7 @@
       todos: [],
       links: [],
       sim: [],
+      events: [],
       calOpts: {
         hidden: {},
         labelMode: 'both',
@@ -100,7 +101,8 @@
         showLabels: true,
         legend: true,
         compact: false,
-        today: true
+        today: true,
+        showEvents: true
       }
     };
   }
@@ -156,11 +158,24 @@
         return { id: r.id || uid('sm'), grade: parseNum(r.grade), cfu: parseNum(r.cfu), name: String(r.name || '') };
       });
     }
+    if (Array.isArray(raw.events)) {
+      s.events = raw.events.map(function (ev) {
+        return {
+          id: ev.id || uid('ev'),
+          title: String(ev.title || 'Evento'),
+          date: String(ev.date || ''),
+          time: String(ev.time || ''),
+          color: /^#[0-9a-f]{6}$/i.test(ev.color || '') ? ev.color : '#eab308',
+          notes: String(ev.notes || ''),
+          createdAt: ev.createdAt || Date.now()
+        };
+      }).filter(function (ev) { return /^\d{4}-\d{2}-\d{2}$/.test(ev.date); });
+    }
     if (raw.calOpts && typeof raw.calOpts === 'object') {
       var o = raw.calOpts;
       s.calOpts.hidden = (o.hidden && typeof o.hidden === 'object') ? o.hidden : {};
       if (o.labelMode === 'both' || o.labelMode === 'color' || o.labelMode === 'name') s.calOpts.labelMode = o.labelMode;
-      ['showPast', 'showLabels', 'legend', 'compact', 'today'].forEach(function (k) {
+      ['showPast', 'showLabels', 'legend', 'compact', 'today', 'showEvents'].forEach(function (k) {
         if (typeof o[k] === 'boolean') s.calOpts[k] = o[k];
       });
     }
@@ -187,6 +202,8 @@
     editingExamId: null,
     selectedColor: COLORS[0],
     dateRows: [],
+    editingEventId: null,
+    evColor: COLORS[5],
     editingTodoId: null,
     editingLinkId: null,
     confirmCb: null,
@@ -375,24 +392,67 @@
   }
 
   /* ============ CALENDARIO ============ */
-  function visibleCalendarEvents() {
-    var opts = state.calOpts;
+  function plural(n, sing, plur) { return n + ' ' + (n === 1 ? sing : plur); }
+  function compareItems(a, b) {
+    if (a.iso !== b.iso) return a.iso < b.iso ? -1 : 1;
+    var ta = a.time || '', tb = b.time || '';
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    if (a.kind !== b.kind) return a.kind === 'exam' ? -1 : 1;
+    return a.title.localeCompare(b.title, 'it');
+  }
+  function visibleCalendarItems(override) {
+    var opts = Object.assign({}, state.calOpts, override || {});
     var today = todayISO();
     var out = [];
     state.exams.forEach(function (exam) {
       if (isDone(exam)) return;
-      if (opts.hidden[exam.id]) return;
+      if (!opts.includeHidden && opts.hidden[exam.id]) return;
       exam.dates.forEach(function (d) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return;
         if (!opts.showPast && d.date < today) return;
-        out.push({ exam: exam, iso: d.date, label: d.label });
+        out.push({
+          key: 'a:' + d.id,
+          kind: 'exam',
+          exam: exam,
+          title: exam.name,
+          color: exam.color,
+          iso: d.date,
+          label: d.label,
+          time: '',
+          notes: exam.notes,
+          cfu: exam.cfu,
+          university: exam.university
+        });
       });
     });
-    return out.sort(function (a, b) { return a.iso < b.iso ? -1 : (a.iso > b.iso ? 1 : 0); });
+    if (opts.showEvents || opts.includeCustomAll) {
+      state.events.forEach(function (ev) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(ev.date)) return;
+        if (!opts.showPast && ev.date < today) return;
+        out.push({
+          key: 'v:' + ev.id,
+          kind: 'event',
+          event: ev,
+          title: ev.title,
+          color: ev.color,
+          iso: ev.date,
+          label: '',
+          time: ev.time || '',
+          notes: ev.notes,
+          cfu: null,
+          university: ''
+        });
+      });
+    }
+    return out.sort(compareItems);
+  }
+  function findCalendarItemByKey(key) {
+    var all = visibleCalendarItems({ showPast: true, includeHidden: true, includeCustomAll: true });
+    return all.find(function (x) { return x.key === key; }) || null;
   }
   function defaultCalendarMonth() {
     var today = todayISO();
-    var events = visibleCalendarEvents();
+    var events = visibleCalendarItems({ showPast: true });
     var next = events.find(function (ev) { return ev.iso >= today; });
     return monthOf(next ? next.iso : today);
   }
@@ -405,13 +465,13 @@
     var opts = state.calOpts;
     if (!ui.calMonth) ui.calMonth = defaultCalendarMonth();
     $('#calMonthLabel').textContent = fmtMonth(ui.calMonth);
-    var events = visibleCalendarEvents();
+    var events = visibleCalendarItems();
     var monthEvents = events.filter(function (ev) { return monthOf(ev.iso) === ui.calMonth; });
     var today = todayISO();
     var upcoming = events.filter(function (ev) { return ev.iso >= today; }).length;
     $('#calSub').textContent = monthEvents.length
-      ? monthEvents.length + (monthEvents.length === 1 ? ' appello' : ' appelli') + ' questo mese · ' + upcoming + ' futuri in totale'
-      : 'Nessun appello questo mese · ' + upcoming + ' futuri in totale';
+      ? plural(monthEvents.length, 'voce', 'voci') + ' questo mese · ' + plural(upcoming, 'data futura', 'date future') + ' in totale'
+      : 'Nessuna data questo mese · ' + plural(upcoming, 'data futura', 'date future') + ' in totale';
 
     var byDay = {};
     monthEvents.forEach(function (ev) {
@@ -437,19 +497,21 @@
       if (list.length) {
         if (opts.compact) {
           content = '<div class="cal-dots">' + list.map(function (ev) {
-            return '<span class="cal-dot' + (ev.iso < today ? ' past' : '') + '" style="--ev-color:' + esc(ev.exam.color) + '"></span>';
+            return '<span class="cal-dot' + (ev.iso < today ? ' past' : '') + '" style="--ev-color:' + esc(ev.color) + '"></span>';
           }).join('') + '</div>';
         } else {
           content = '<div class="cal-events">' + list.map(function (ev) {
-            var label = ev.exam.name;
-            if (opts.showLabels && ev.label) {
+            var label = ev.title;
+            if (ev.kind === 'exam' && opts.showLabels && ev.label) {
               label += (opts.labelMode !== 'color' ? ' · ' : '') + ev.label;
+            } else if (ev.kind === 'event' && ev.time) {
+              label = ev.time + ' ' + label;
             }
             var cls = 'cal-event';
             if (opts.labelMode === 'color') cls += ' color-only';
             else if (opts.labelMode === 'name') cls += ' name-only';
             if (ev.iso < today) cls += ' past';
-            return '<div class="' + cls + '" style="--ev-color:' + esc(ev.exam.color) + '" title="' + esc(ev.exam.name + ' — ' + fmtDate(ev.iso, { day: 'numeric', month: 'long' })) + '">' +
+            return '<div class="' + cls + '" style="--ev-color:' + esc(ev.color) + '" title="' + esc(ev.title + ' — ' + fmtDate(ev.iso, { day: 'numeric', month: 'long' })) + '">' +
               (opts.labelMode === 'color' ? '' : esc(label)) + '</div>';
           }).join('') + '</div>';
         }
@@ -459,36 +521,95 @@
     }
     $('#calGrid').innerHTML = cells;
 
+    renderMonthList(monthEvents, today);
+
     var legendHost = $('#calLegend');
-    if (!opts.legend || !events.length) { legendHost.innerHTML = ''; return; }
+    var examEvents = events.filter(function (ev) { return ev.kind === 'exam'; });
+    if (!opts.legend || !examEvents.length) { legendHost.innerHTML = ''; return; }
     var seen = {};
     var items = [];
-    events.forEach(function (ev) {
+    examEvents.forEach(function (ev) {
       if (seen[ev.exam.id]) return;
       seen[ev.exam.id] = true;
-      items.push('<span class="legend-item"><i class="legend-dot" style="background:' + esc(ev.exam.color) + '"></i>' + esc(ev.exam.name) + '</span>');
+      items.push('<span class="legend-item"><i class="legend-dot" style="background:' + esc(ev.color) + '"></i>' + esc(ev.title) + '</span>');
     });
     legendHost.innerHTML = items.join('');
   }
+
+  var ICON_CAL_PLUS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  var ICON_PENCIL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+  function renderMonthList(monthEvents, today) {
+    var list = monthEvents.slice().sort(compareItems);
+    $('#monthListCount').textContent = String(list.length);
+    var host = $('#monthList');
+    if (!list.length) {
+      host.innerHTML = '<p class="field-help" style="padding:4px 2px 12px;margin-top:0">Nessun appello o evento in ' + esc(fmtMonth(ui.calMonth).toLowerCase()) + '. Tocca «+ Aggiungi evento» per inserire una data.</p>';
+      return;
+    }
+    host.innerHTML = '<div class="month-list">' + list.map(function (ev) {
+      var isExam = ev.kind === 'exam';
+      var metaParts = [];
+      if (isExam) {
+        metaParts.push('Appello');
+        if (ev.label) metaParts.push(ev.label);
+        metaParts.push(fmtNum(ev.cfu, 1) + ' CFU');
+        if (ev.university) metaParts.push(ev.university);
+      } else {
+        metaParts.push('Evento');
+        if (ev.time) metaParts.push('ore ' + ev.time);
+        if (ev.notes) metaParts.push(ev.notes);
+      }
+      var dayNum = Number(ev.iso.slice(8, 10));
+      var weekday = fmtDate(ev.iso, { weekday: 'short' }).replace('.', '');
+      var titleFull = ev.title + (isExam && ev.label ? ' · ' + ev.label : '');
+      return '<div class="month-item' + (ev.iso < today ? ' past' : '') + '" style="--item-color:' + esc(ev.color) + '">' +
+        '<button type="button" class="ml-click" data-ml-day="' + esc(ev.iso) + '">' +
+          '<span class="ml-date"><strong>' + dayNum + '</strong><small>' + esc(weekday) + '</small></span>' +
+          '<span class="ml-info">' +
+            '<span class="ml-title">' + esc(titleFull) + '</span>' +
+            '<span class="ml-meta">' + esc(metaParts.join(' · ')) + '</span>' +
+          '</span>' +
+        '</button>' +
+        '<div class="ml-actions">' +
+          '<button type="button" class="mini-icon-btn" data-ics-key="' + esc(ev.key) + '" title="Aggiungi al Calendario Apple" aria-label="Aggiungi al Calendario Apple">' + ICON_CAL_PLUS + '</button>' +
+          '<button type="button" class="mini-icon-btn" data-ml-edit="' + esc(ev.key) + '" title="Modifica" aria-label="Modifica">' + ICON_PENCIL + '</button>' +
+        '</div>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
   function openDay(iso) {
-    var events = visibleCalendarEvents().filter(function (ev) { return ev.iso === iso; });
-    if (!events.length) return;
+    var items = visibleCalendarItems().filter(function (ev) { return ev.iso === iso; }).sort(compareItems);
     $('#dayTitle').textContent = fmtLong(iso);
-    $('#dayContent').innerHTML = events.map(function (ev) {
-      return '<div class="day-event-card" style="--ev-color:' + esc(ev.exam.color) + '">' +
+    var html = items.map(function (ev) {
+      var isExam = ev.kind === 'exam';
+      var sub = isExam
+        ? (fmtNum(ev.cfu, 1) + ' CFU' + (ev.university ? ' · ' + esc(ev.university) : ''))
+        : ('Evento personale' + (ev.time ? ' · ore ' + esc(ev.time) : ''));
+      var actions = isExam
+        ? '<button type="button" class="btn-ghost small" data-open-exam="' + esc(ev.exam.id) + '">Apri esame</button>' +
+          '<button type="button" class="btn-ghost small" data-ics-key="' + esc(ev.key) + '">Calendario Apple</button>'
+        : '<button type="button" class="btn-ghost small" data-day-edit-ev="' + esc(ev.event.id) + '">Modifica</button>' +
+          '<button type="button" class="btn-ghost small" data-ics-key="' + esc(ev.key) + '">Calendario Apple</button>' +
+          '<button type="button" class="btn-ghost small danger-text" data-day-del-ev="' + esc(ev.event.id) + '">Elimina</button>';
+      return '<div class="day-event-card" style="--ev-color:' + esc(ev.color) + '">' +
         '<div class="day-event-body">' +
-          '<strong>' + esc(ev.exam.name) + (ev.label ? ' · ' + esc(ev.label) : '') + '</strong>' +
-          '<p>' + fmtNum(ev.exam.cfu, 1) + ' CFU' + (ev.exam.university ? ' · ' + esc(ev.exam.university) : '') + '</p>' +
-          (ev.exam.notes ? '<p>' + esc(ev.exam.notes) + '</p>' : '') +
-          '<button type="button" class="btn-ghost small" data-open-exam="' + esc(ev.exam.id) + '" style="margin-top:7px">Apri esame</button>' +
+          '<strong>' + esc(ev.title) + (isExam && ev.label ? ' · ' + esc(ev.label) : '') + '</strong>' +
+          '<p>' + sub + '</p>' +
+          (ev.notes ? '<p>' + esc(ev.notes) + '</p>' : '') +
+          '<div class="day-item-actions">' + actions + '</div>' +
         '</div></div>';
     }).join('');
+    html += '<button type="button" class="btn-primary full compact-btn" data-day-new-ev="' + esc(iso) + '">+ Aggiungi evento in questo giorno</button>';
+    $('#dayContent').innerHTML = html;
     $('#dayOverlay').classList.remove('hidden');
   }
   function renderOptions() {
     var opts = state.calOpts;
     $$('#optLabelMode input').forEach(function (r) { r.checked = r.value === opts.labelMode; });
     $('#optPast').checked = opts.showPast;
+    $('#optShowEvents').checked = opts.showEvents;
     $('#optShowLabels').checked = opts.showLabels;
     $('#optLegend').checked = opts.legend;
     $('#optCompact').checked = opts.compact;
@@ -503,6 +624,183 @@
         (done ? '<span class="opt-badge">concluso</span>' : '') +
       '</label>';
     }).join('') : '<p class="field-help">Nessun esame inserito.</p>';
+  }
+
+  /* ============ EVENTI PERSONALI ============ */
+  function renderEvSwatches() {
+    $('#evColors').innerHTML = COLORS.map(function (c) {
+      return '<button type="button" class="swatch' + (ui.evColor.toLowerCase() === c.toLowerCase() ? ' selected' : '') +
+        '" data-ev-color="' + c + '" style="background:' + c + '" aria-label="Colore ' + c + '"></button>';
+    }).join('');
+  }
+  function defaultEventDate() {
+    var today = todayISO();
+    return monthOf(today) === ui.calMonth ? today : (ui.calMonth || monthOf(today)) + '-01';
+  }
+  function openEvent(id, presetDate) {
+    var ev = id ? state.events.find(function (x) { return x.id === id; }) : null;
+    ui.editingEventId = ev ? ev.id : null;
+    $('#eventSheetTitle').textContent = ev ? 'Modifica evento' : 'Nuovo evento';
+    $('#btnDeleteEvent').classList.toggle('hidden', !ev);
+    $('#eventForm').reset();
+    if (ev) {
+      $('#evTitle').value = ev.title;
+      $('#evDate').value = ev.date;
+      $('#evTime').value = ev.time || '';
+      $('#evNotes').value = ev.notes || '';
+      ui.evColor = ev.color;
+      $('#evCustomColor').value = ev.color;
+    } else {
+      $('#evDate').value = presetDate || defaultEventDate();
+      ui.evColor = COLORS[5];
+      $('#evCustomColor').value = ui.evColor;
+    }
+    renderEvSwatches();
+    $('#eventOverlay').classList.remove('hidden');
+  }
+  function closeEvent() { $('#eventOverlay').classList.add('hidden'); ui.editingEventId = null; }
+  function saveEvent(e) {
+    e.preventDefault();
+    var title = $('#evTitle').value.trim();
+    var date = $('#evDate').value;
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Inserisci titolo e data'); return; }
+    var payload = {
+      title: title,
+      date: date,
+      time: $('#evTime').value || '',
+      notes: $('#evNotes').value.trim(),
+      color: ui.evColor
+    };
+    if (ui.editingEventId) {
+      var ev = state.events.find(function (x) { return x.id === ui.editingEventId; });
+      if (ev) Object.assign(ev, payload);
+      toast('Evento aggiornato');
+    } else {
+      state.events.push(Object.assign({ id: uid('ev'), createdAt: Date.now() }, payload));
+      toast('Evento aggiunto');
+    }
+    ui.calMonth = monthOf(date);
+    save();
+    closeEvent();
+    renderCalendar();
+  }
+
+  /* ============ ESPORTAZIONE CALENDARIO APPLE (.ICS) ============ */
+  function icsEscape(text) {
+    return String(text == null ? '' : text)
+      .replace(/\\/g, '\\\\')
+      .replace(/\r?\n/g, '\\n')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,');
+  }
+  function icsFold(content) {
+    return content.split('\r\n').map(function (line) {
+      var parts = [];
+      var cur = line;
+      while (cur.length > 72) {
+        parts.push(cur.slice(0, 72));
+        cur = ' ' + cur.slice(72);
+      }
+      parts.push(cur);
+      return parts.join('\r\n');
+    }).join('\r\n');
+  }
+  function formatUTCStamp(d) {
+    return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + 'T' +
+      pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + 'Z';
+  }
+  function buildICS(items, reminder) {
+    var stamp = formatUTCStamp(new Date());
+    var lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Piano Esami//Calendario Universita//IT',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH'
+    ];
+    items.forEach(function (ev, idx) {
+      var isExam = ev.kind === 'exam';
+      var summary = ev.title + (isExam && ev.label ? ' — ' + ev.label : '');
+      var location = isExam && ev.university ? ev.university : '';
+      var descParts = [];
+      if (isExam) {
+        descParts.push('Appello d\'esame');
+        if (ev.cfu != null) descParts.push('CFU: ' + fmtNum(ev.cfu, 1));
+      }
+      if (ev.notes) descParts.push(ev.notes);
+      lines.push('BEGIN:VEVENT');
+      lines.push('UID:' + (ev.key || 'ev-' + idx) + '@piano-esami');
+      lines.push('DTSTAMP:' + stamp);
+      if (ev.time) {
+        var tp = ev.time.split(':').map(Number);
+        var start = parseISO(ev.iso);
+        start.setHours(tp[0] || 0, tp[1] || 0, 0, 0);
+        var end = new Date(start.getTime() + 60 * 60000);
+        lines.push('DTSTART:' + formatUTCStamp(start));
+        lines.push('DTEND:' + formatUTCStamp(end));
+      } else {
+        lines.push('DTSTART;VALUE=DATE:' + ev.iso.replace(/-/g, ''));
+        lines.push('DTEND;VALUE=DATE:' + shiftISO(ev.iso, 1).replace(/-/g, ''));
+      }
+      lines.push('SUMMARY:' + icsEscape(summary));
+      if (location) lines.push('LOCATION:' + icsEscape(location));
+      if (descParts.length) lines.push('DESCRIPTION:' + icsEscape(descParts.join(' · ')));
+      if (reminder) {
+        lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape('Promemoria: ' + summary), 'TRIGGER:-P1D', 'END:VALARM');
+      }
+      lines.push('END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    return icsFold(lines.join('\r\n')) + '\r\n';
+  }
+  function deliverICS(items, filename, mode, reminder) {
+    if (!items.length) { toast('Nessuna data da esportare'); return; }
+    var ics = buildICS(items, !!reminder);
+    var blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.rel = 'noopener';
+    if (mode === 'download') a.download = filename;
+    else a.target = '_blank';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    toast(items.length === 1
+      ? 'Apri il file per aggiungerlo al Calendario Apple'
+      : plural(items.length, 'data esportata', 'date esportate') + ' in formato .ics');
+  }
+  function openIcsDialog() {
+    if (!ui.calMonth) ui.calMonth = defaultCalendarMonth();
+    $('#icsScopeMonth').textContent = 'Mese visualizzato (' + fmtMonth(ui.calMonth) + ')';
+    var checked = $('#icsScope input[value="month"]');
+    if (checked) checked.checked = true;
+    updateIcsCount();
+    $('#icsOverlay').classList.remove('hidden');
+  }
+  function selectedIcsItems() {
+    var scopeEl = $('#icsScope input:checked');
+    var scope = scopeEl ? scopeEl.value : 'month';
+    var incEx = $('#icsIncludeExams').checked;
+    var incEv = $('#icsIncludeCustom').checked;
+    var today = todayISO();
+    // Rispetta gli esami nascosti dalle opzioni del calendario, ma non il filtro «passate»
+    // né l'eventuale disattivazione grafica degli eventi personali.
+    var base = visibleCalendarItems({ showPast: true, includeCustomAll: true });
+    return base.filter(function (ev) {
+      if (ev.kind === 'exam' && !incEx) return false;
+      if (ev.kind === 'event' && !incEv) return false;
+      if (scope === 'month') return monthOf(ev.iso) === ui.calMonth;
+      if (scope === 'upcoming') return ev.iso >= today;
+      return true;
+    });
+  }
+  function updateIcsCount() {
+    var n = selectedIcsItems().length;
+    $('#icsCount').textContent = n
+      ? plural(n, 'evento verrà aggiunto', 'eventi verranno aggiunti') + ' al file del calendario.'
+      : 'Nessuna data da esportare con queste impostazioni.';
   }
 
   /* ============ RENDER MEDIA ============ */
@@ -853,6 +1151,14 @@
         if (e.key === 'Escape') $('#dayOverlay').classList.add('hidden');
         return;
       }
+      if (!$('#eventOverlay').classList.contains('hidden')) {
+        if (e.key === 'Escape') closeEvent();
+        return;
+      }
+      if (!$('#icsOverlay').classList.contains('hidden')) {
+        if (e.key === 'Escape') $('#icsOverlay').classList.add('hidden');
+        return;
+      }
       if (!$('#confirmOverlay').classList.contains('hidden')) {
         if (e.key === 'Escape') closeConfirm();
         return;
@@ -983,12 +1289,93 @@
     $('#calGrid').addEventListener('click', function (e) {
       if (ui.suppressCellClick) return;
       var cell = e.target.closest('[data-day]');
-      if (cell && cell.classList.contains('has-events')) openDay(cell.dataset.day);
+      if (cell) openDay(cell.dataset.day);
     });
     $('#btnCloseDay').addEventListener('click', function () { $('#dayOverlay').classList.add('hidden'); });
     $('#dayContent').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-open-exam]');
-      if (btn) { $('#dayOverlay').classList.add('hidden'); openExam(btn.dataset.openExam); }
+      if (btn) { $('#dayOverlay').classList.add('hidden'); openExam(btn.dataset.openExam); return; }
+      var icsBtn = e.target.closest('[data-ics-key]');
+      if (icsBtn) {
+        var item = findCalendarItemByKey(icsBtn.dataset.icsKey);
+        if (item) deliverICS([item], 'data-' + item.iso + '.ics', 'open', true);
+        return;
+      }
+      var editEv = e.target.closest('[data-day-edit-ev]');
+      if (editEv) { $('#dayOverlay').classList.add('hidden'); openEvent(editEv.dataset.dayEditEv); return; }
+      var delEv = e.target.closest('[data-day-del-ev]');
+      if (delEv) {
+        var evId = delEv.dataset.dayDelEv;
+        askConfirm('Eliminare questo evento?', function () {
+          state.events = state.events.filter(function (x) { return x.id !== evId; });
+          save();
+          renderCalendar();
+          $('#dayOverlay').classList.add('hidden');
+          toast('Evento eliminato');
+        });
+        return;
+      }
+      var newEv = e.target.closest('[data-day-new-ev]');
+      if (newEv) { $('#dayOverlay').classList.add('hidden'); openEvent(null, newEv.dataset.dayNewEv); }
+    });
+
+    // Lista mensile degli appelli/eventi
+    $('#monthList').addEventListener('click', function (e) {
+      var icsBtn = e.target.closest('[data-ics-key]');
+      if (icsBtn) {
+        var item = findCalendarItemByKey(icsBtn.dataset.icsKey);
+        if (item) deliverICS([item], 'data-' + item.iso + '.ics', 'open', true);
+        return;
+      }
+      var editBtn = e.target.closest('[data-ml-edit]');
+      if (editBtn) {
+        var it = findCalendarItemByKey(editBtn.dataset.mlEdit);
+        if (!it) return;
+        if (it.kind === 'exam') openExam(it.exam.id);
+        else openEvent(it.event.id);
+        return;
+      }
+      var clickEl = e.target.closest('[data-ml-day]');
+      if (clickEl) openDay(clickEl.dataset.mlDay);
+    });
+
+    // Editor eventi personali
+    $('#btnAddCalEvent').addEventListener('click', function () { openEvent(null, defaultEventDate()); });
+    $('#btnCloseEvent').addEventListener('click', closeEvent);
+    $('#btnCancelEvent').addEventListener('click', closeEvent);
+    $('#eventForm').addEventListener('submit', saveEvent);
+    $('#evColors').addEventListener('click', function (e) {
+      var sw = e.target.closest('[data-ev-color]');
+      if (!sw) return;
+      ui.evColor = sw.dataset.evColor;
+      $('#evCustomColor').value = ui.evColor;
+      renderEvSwatches();
+    });
+    $('#evCustomColor').addEventListener('input', function () {
+      ui.evColor = this.value;
+      renderEvSwatches();
+    });
+    $('#btnDeleteEvent').addEventListener('click', function () {
+      var id = ui.editingEventId;
+      if (!id) return;
+      askConfirm('Eliminare questo evento?', function () {
+        state.events = state.events.filter(function (x) { return x.id !== id; });
+        save();
+        closeEvent();
+        renderCalendar();
+        toast('Evento eliminato');
+      });
+    });
+
+    // Esportazione al Calendario Apple
+    $('#btnCalExport').addEventListener('click', openIcsDialog);
+    $('#btnCloseIcs').addEventListener('click', function () { $('#icsOverlay').classList.add('hidden'); });
+    $('#icsOverlay').addEventListener('change', updateIcsCount);
+    $('#btnIcsOpen').addEventListener('click', function () {
+      deliverICS(selectedIcsItems(), 'piano-esami.ics', 'open', $('#icsReminder').checked);
+    });
+    $('#btnIcsDownload').addEventListener('click', function () {
+      deliverICS(selectedIcsItems(), 'piano-esami.ics', 'download', $('#icsReminder').checked);
     });
 
     // Opzioni calendario
@@ -1015,7 +1402,7 @@
       save();
       renderCalendar();
     });
-    [['optPast', 'showPast'], ['optShowLabels', 'showLabels'], ['optLegend', 'legend'], ['optCompact', 'compact'], ['optToday', 'today']].forEach(function (pair) {
+    [['optPast', 'showPast'], ['optShowEvents', 'showEvents'], ['optShowLabels', 'showLabels'], ['optLegend', 'legend'], ['optCompact', 'compact'], ['optToday', 'today']].forEach(function (pair) {
       $('#' + pair[0]).addEventListener('change', function () {
         state.calOpts[pair[1]] = this.checked;
         save();
@@ -1228,7 +1615,9 @@
 
     // Chiusura overlay cliccando sullo sfondo
     [['examOverlay', closeExam], ['optOverlay', function () { $('#optOverlay').classList.add('hidden'); }],
-     ['dayOverlay', function () { $('#dayOverlay').classList.add('hidden'); }], ['confirmOverlay', closeConfirm]].forEach(function (pair) {
+     ['dayOverlay', function () { $('#dayOverlay').classList.add('hidden'); }],
+     ['eventOverlay', closeEvent], ['icsOverlay', function () { $('#icsOverlay').classList.add('hidden'); }],
+     ['confirmOverlay', closeConfirm]].forEach(function (pair) {
       $('#' + pair[0]).addEventListener('click', function (e) { if (e.target === this) pair[1](); });
     });
   }
